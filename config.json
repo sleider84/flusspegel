@@ -1,0 +1,8 @@
+{
+  "title": "Flusspegel Ostschweiz",
+  "stations": [
+    { "id": "2181", "river": "Thur",  "place": "Halden",                "color": "#1e6fd9" },
+    { "id": "2468", "river": "Sitter", "place": "St. Gallen, Bruggen/Au", "color": "#2e9e4f" },
+    { "id": "2386", "river": "Murg",  "place": "Frauenfeld",            "color": "#d9822b" }
+  ]
+}

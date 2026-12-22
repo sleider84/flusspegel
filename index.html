@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flusspegel Ostschweiz</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 12c4-4 8 4 12 0s8 4 12 0 4 0 4 0M2 20c4-4 8 4 12 0s8 4 12 0 4 0 4 0' fill='none' stroke='%231e6fd9' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="description" content="Abfluss von Thur, Sitter und Murg: Verlauf und Vorhersage (Daten: BAFU)">
+<style>
+  :root {
+    --bg: #f5f7fa; --card: #ffffff; --text: #1d2733; --muted: #6b7785;
+    --grid: #e6eaef; --axis: #9aa5b1; --now: #7a8591; --shadow: 0 1px 3px rgba(20,30,45,.08), 0 4px 16px rgba(20,30,45,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12161b; --card: #1b2128; --text: #e7ecf1; --muted: #93a0ad; --grid: #2a323b; --axis: #5d6874; --now: #8b97a3; --shadow: none; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background: var(--bg); color: var(--text); line-height: 1.4; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 20px 16px 28px; }
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  h1 { font-size: 1.5rem; margin: 0; letter-spacing: -.01em; }
+  .sub { color: var(--muted); font-size: .9rem; margin-top: 2px; }
+  .toggle { display: inline-flex; background: var(--card); border-radius: 10px; padding: 3px; box-shadow: var(--shadow); }
+  .toggle button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .9rem;
+                   padding: 6px 14px; border-radius: 8px; cursor: pointer; }
+  .toggle button[aria-pressed="true"] { background: var(--text); color: var(--card); }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .card { background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 16px 16px 10px; min-width: 0; }
+  .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .river { font-weight: 650; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  .place { color: var(--muted); font-size: .88rem; }
+  .now-val { text-align: right; }
+  .big { font-size: 1.9rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .unit { font-size: .9rem; color: var(--muted); font-weight: 500; margin-left: 3px; }
+  .trend { font-size: .85rem; color: var(--muted); margin-top: 4px; white-space: nowrap; }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 4px; font-size: .85rem; color: var(--muted); }
+  .stats b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .chart { position: relative; width: 100%; height: 230px; margin-top: 6px; }
+  .chart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .tip { position: absolute; pointer-events: none; background: var(--text); color: var(--card); font-size: .8rem;
+         padding: 6px 8px; border-radius: 8px; white-space: nowrap; transform: translate(-50%, -110%); opacity: 0; transition: opacity .1s; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .78rem; color: var(--muted); margin: 4px 0 2px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 18px; height: 0; border-top: 2.5px solid; display: inline-block; }
+  .sw.dash { border-top-style: dashed; }
+  .sw.band { height: 10px; border: 0; border-radius: 3px; }
+  .note { font-size: .78rem; color: var(--muted); margin: 6px 0 4px; }
+  .note a, footer a { color: inherit; }
+  footer { margin-top: 18px; font-size: .78rem; color: var(--muted); }
+  .err { background: #fde8e8; color: #8a1c1c; padding: 12px 14px; border-radius: 10px; }
+  body.embed .wrap { padding: 8px; }
+  body.embed header h1, body.embed header .sub { display: none; }
+  body.embed header { justify-content: flex-end; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="title">Flusspegel</h1>
+      <div class="sub" id="updated">Daten werden geladen …</div>
+    </div>
+    <div class="toggle" role="group" aria-label="Zeitraum">
+      <button type="button" data-hours="24" aria-pressed="true">24 Stunden</button>
+      <button type="button" data-hours="168" aria-pressed="false">7 Tage</button>
+    </div>
+  </header>
+  <main class="grid" id="cards"></main>
+  <footer>
+    Daten: <a href="https://www.hydrodaten.admin.ch" target="_blank" rel="noopener">Bundesamt für Umwelt BAFU, hydrodaten.admin.ch</a>.
+    Messwerte sind ungeprüfte Rohdaten, Vorhersagen direkte Modellausgaben ohne Gewähr.
+    Bei Hochwasser gilt das <a href="https://www.naturgefahren.ch" target="_blank" rel="noopener">Naturgefahrenbulletin</a>.
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var DATA_URL = "data/stations.json";
+  var REFRESH_MS = 10 * 60 * 1000;
+  var params = new URLSearchParams(location.search);
+  var onlyStations = (params.get("station") || "").split(",").filter(Boolean);
+  if (params.get("embed") === "1") document.body.classList.add("embed");
+  var hours = Number(params.get("hours")) === 168 ? 168 : 24;
+  var data = null;
+
+  var fmtTime = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  var fmtDay = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", weekday: "short", day: "2-digit", month: "2-digit" });
+  var fmtHour = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", hour: "2-digit", minute: "2-digit" });
+  var fmtFull = new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+
+  function fmtQ(v) {
+    if (v == null || isNaN(v)) return "–";
+    var d = v < 10 ? 1 : 0;
+    return v.toLocaleString("de-CH", { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]; }); }
+  function ts(list) { return list.map(function (t) { return new Date(t).getTime(); }); }
+  function hexA(hex, a) {
+    var n = parseInt(hex.slice(1), 16);
+    return "rgba(" + (n >> 16 & 255) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a + ")";
+  }
+  function niceStep(range) {
+    var raw = range / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / mag;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * mag;
+  }
+
+  // --- Toggle -------------------------------------------------------------
+  document.querySelectorAll(".toggle button").forEach(function (b) {
+    b.setAttribute("aria-pressed", Number(b.dataset.hours) === hours ? "true" : "false");
+    b.addEventListener("click", function () {
+      hours = Number(b.dataset.hours);
+      document.querySelectorAll(".toggle button").forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      render();
+    });
+  });
+
+  // --- Daten laden ----------------------------------------------------------
+  function load() {
+    fetch(DATA_URL + "?v=" + Date.now(), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) { data = j; render(); })
+      .catch(function (e) {
+        if (!data) document.getElementById("cards").innerHTML = '<div class="err">Die Daten konnten nicht geladen werden (' + esc(e.message) + ').</div>';
+      });
+  }
+
+  function render() {
+    if (!data) return;
+    document.getElementById("title").textContent = data.title || "Flusspegel";
+    document.title = data.title || "Flusspegel";
+    document.getElementById("updated").textContent = "Stand: " + fmtFull.format(new Date(data.updated)) + " Uhr";
+    var host = document.getElementById("cards");
+    host.innerHTML = "";
+    data.stations
+      .filter(function (s) { return !onlyStations.length || onlyStations.indexOf(String(s.id)) >= 0; })
+      .forEach(function (s) { host.appendChild(card(s)); });
+  }
+
+  // --- Karte pro Station -----------------------------------------------------
+  function card(s) {
+    var now = Date.now();
+    var hT = ts(s.history.t), hQ = s.history.q;
+    var last = hQ[hQ.length - 1], lastT = hT[hT.length - 1];
+    // Wert vor 24 h
+    var ref = null;
+    for (var i = hT.length - 1; i >= 0; i--) { if (hT[i] <= lastT - 24 * 3600e3) { ref = hQ[i]; break; } }
+    var win = [];
+    for (var k = 0; k < hT.length; k++) if (hT[k] >= lastT - 24 * 3600e3) win.push(hQ[k]);
+    var max24 = Math.max.apply(null, win), min24 = Math.min.apply(null, win);
+
+    var trend = "";
+    if (ref != null && ref > 0) {
+      var pct = (last - ref) / ref * 100;
+      var arrow = Math.abs(pct) < 3 ? "→" : pct > 0 ? "↗" : "↘";
+      trend = arrow + " " + (pct > 0 ? "+" : "") + Math.round(pct) + " % gegenüber gestern";
+    }
+
+    var fc = s.forecast, peakTxt = "";
+    if (fc && fc.median && fc.median.length) {
+      var fT = ts(fc.t), bi = -1, bv = -Infinity;
+      for (var m = 0; m < fT.length; m++) if (fT[m] >= now && fc.median[m] > bv) { bv = fc.median[m]; bi = m; }
+      if (bi >= 0) peakTxt = '<span>Vorhersage-Spitze: <b>' + fmtQ(bv) + ' m³/s</b> am ' + esc(fmtTime.format(new Date(fT[bi]))) + '</span>';
+    }
+
+    var el = document.createElement("section");
+    el.className = "card";
+    el.innerHTML =
+      '<div class="card-head"><div>' +
+        '<div class="river"><span class="dot" style="background:' + esc(s.color) + '"></span>' + esc(s.river) + '</div>' +
+        '<div class="place">' + esc(s.place) + ' · Station ' + esc(s.id) + '</div></div>' +
+        '<div class="now-val"><div><span class="big">' + fmtQ(last) + '</span><span class="unit">m³/s</span></div>' +
+        '<div class="trend">' + esc(trend) + '</div></div></div>' +
+      '<div class="stats"><span>24 h: <b>' + fmtQ(min24) + '–' + fmtQ(max24) + ' m³/s</b></span>' +
+        '<span>Messung: <b>' + esc(fmtHour.format(new Date(lastT))) + '</b></span>' + peakTxt + '</div>' +
+      '<div class="chart"><div class="tip"></div></div>' +
+      '<div class="legend"><span><i class="sw" style="border-color:' + esc(s.color) + '"></i>Gemessen</span>' +
+        (fc ? '<span><i class="sw dash" style="border-color:' + esc(s.color) + '"></i>Vorhersage (Median)</span>' +
+              '<span><i class="sw band" style="background:' + hexA(s.color, .22) + '"></i>wahrscheinlicher Bereich (25–75 %)</span>' +
+              '<span><i class="sw band" style="background:' + hexA(s.color, .09) + '"></i>Min.–Max.</span>' : '') +
+      '</div>' +
+      (fc ? '' : '<div class="note">Für diese Station berechnet das BAFU keine Vorhersage.</div>') +
+      '<div class="note"><a href="' + esc(s.link) + '" target="_blank" rel="noopener">Station beim BAFU ansehen</a></div>';
+    requestAnimationFrame(function () { drawChart(el.querySelector(".chart"), s); });
+    return el;
+  }
+
+  // --- Diagramm (SVG, ohne externe Bibliotheken) ------------------------------
+  function drawChart(box, s) {
+    var W = box.clientWidth || 360, H = box.clientHeight || 230;
+    var pad = { l: 38, r: 10, t: 10, b: 26 };
+    var now = Date.now();
+    var hT = ts(s.history.t), hQ = s.history.q;
+    var start = hT[hT.length - 1] - hours * 3600e3;
+    var fc = s.forecast, end = hT[hT.length - 1];
+    var fT = fc ? ts(fc.t) : [];
+    if (fT.length) end = Math.max(end, fT[fT.length - 1]);
+    if (!fc) end = Math.max(end, now);
+
+    // sichtbare Messwerte
+    var pts = [];
+    for (var i = 0; i < hT.length; i++) if (hT[i] >= start) pts.push([hT[i], hQ[i]]);
+
+    var measured = pts.map(function (p) { return p[1]; });
+    // Skala nach Messung, Median und 25-75-%-Bereich; das Min-Max-Band darf oben abgeschnitten werden
+    var vals = measured.slice();
+    if (fc) {
+      vals = vals.concat(fc.median.filter(function (v) { return v != null; }));
+      if (fc.p75) vals = vals.concat(fc.p75.filter(function (v) { return v != null; }));
+      if (fc.min) vals = vals.concat(fc.min.filter(function (v) { return v != null; }));
+    }
+    var vmax = Math.max.apply(null, vals), vmin = Math.min.apply(null, vals);
+    var lo = Math.max(0, vmin - (vmax - vmin) * 0.15);
+    var step = niceStep((vmax - lo) || 1);
+    lo = Math.floor(lo / step) * step;
+    var hi = Math.ceil((vmax + (vmax - lo) * 0.05) / step) * step;
+    if (hi <= lo) hi = lo + step;
+
+    function X(t) { return pad.l + (t - start) / (end - start) * (W - pad.l - pad.r); }
+    function Y(v) { return pad.t + (1 - (v - lo) / (hi - lo)) * (H - pad.t - pad.b); }
+    function line(ts_, vs) {
+      var d = "", pen = false;
+      for (var j = 0; j < ts_.length; j++) {
+        if (vs[j] == null || ts_[j] < start) { pen = false; continue; }
+        d += (pen ? "L" : "M") + X(ts_[j]).toFixed(1) + "," + Y(vs[j]).toFixed(1);
+        pen = true;
+      }
+      return d;
+    }
+    function band(ts_, a, b) {
+      var up = [], dn = [];
+      for (var j = 0; j < ts_.length; j++) {
+        if (a[j] == null || b[j] == null || ts_[j] < start) continue;
+        up.push(X(ts_[j]).toFixed(1) + "," + Y(b[j]).toFixed(1));
+        dn.unshift(X(ts_[j]).toFixed(1) + "," + Y(a[j]).toFixed(1));
+      }
+      return up.length ? "M" + up.join("L") + "L" + dn.join("L") + "Z" : "";
+    }
+
+    var clipId = "clip" + s.id;
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Abfluss ' + esc(s.river) + '">' +
+      '<defs><clipPath id="' + clipId + '"><rect x="' + pad.l + '" y="' + pad.t + '" width="' + (W - pad.l - pad.r) + '" height="' + (H - pad.t - pad.b) + '"/></clipPath></defs>';
+    // Gitter + y-Achse
+    var axDec = step < 1 ? 1 : 0;
+    for (var v = lo; v <= hi + 1e-9; v += step) {
+      svg += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="var(--grid)"/>';
+      svg += '<text x="' + (pad.l - 6) + '" y="' + (Y(v) + 4) + '" text-anchor="end" font-size="11" fill="var(--axis)">' +
+        v.toLocaleString("de-CH", { minimumFractionDigits: axDec, maximumFractionDigits: axDec }) + '</text>';
+    }
+    // x-Achse: Tageswechsel (bzw. alle 6 h bei 24-h-Ansicht ohne Vorhersage)
+    var span = end - start, tickH = span <= 36 * 3600e3 ? 6 : span <= 4 * 86400e3 ? 12 : 24;
+    var pxPerDay = (W - pad.l - pad.r) / (span / 86400e3);
+    var dayFmt = pxPerDay >= 72 ? fmtDay : new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", day: "numeric", month: "numeric" });
+    var dayEvery = pxPerDay >= 38 ? 1 : 2, dayCount = 0;
+    var hourFmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" });
+    var d0 = new Date(start); d0.setMinutes(0, 0, 0);
+    for (var t = d0.getTime(); t <= end; t += 3600e3) {
+      var hp = hourFmt.formatToParts(new Date(t)).filter(function (p) { return p.type === "hour"; })[0];
+      var hz = hp ? Number(hp.value) : NaN;
+      if (t < start || hz % tickH !== 0) continue;
+      var x = X(t), lbl = hz === 0 ? dayFmt.format(new Date(t)) : hz + " Uhr";
+      svg += '<line x1="' + x + '" x2="' + x + '" y1="' + pad.t + '" y2="' + (H - pad.b) + '" stroke="var(--grid)" ' + (hz === 0 ? '' : 'stroke-dasharray="2 3"') + '/>';
+      var showLbl = hz !== 0 || (dayCount++ % dayEvery === 0);
+      if (showLbl && x > pad.l + 14 && x < W - pad.r - 14)
+        svg += '<text x="' + x + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" fill="var(--axis)">' + esc(lbl) + '</text>';
+    }
+    // Vorhersage-Baender und Median
+    svg += '<g clip-path="url(#' + clipId + ')">';
+    if (fc) {
+      if (fc.min && fc.max) svg += '<path d="' + band(ts(fc.tm), fc.min, fc.max) + '" fill="' + hexA(s.color, .09) + '"/>';
+      if (fc.p25 && fc.p75) svg += '<path d="' + band(ts(fc.tp), fc.p25, fc.p75) + '" fill="' + hexA(s.color, .22) + '"/>';
+      svg += '<path d="' + line(fT, fc.median) + '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>';
+    }
+    // Messwerte
+    svg += '<path d="' + line(pts.map(function (p) { return p[0]; }), measured) + '" fill="none" stroke="' + s.color + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>';
+    svg += '</g>';
+    // Jetzt-Linie
+    if (now >= start && now <= end) {
+      var xn = X(now);
+      svg += '<line x1="' + xn + '" x2="' + xn + '" y1="' + pad.t + '" y2="' + (H - pad.b) + '" stroke="var(--now)" stroke-dasharray="3 3"/>';
+      svg += '<text x="' + (xn + 4) + '" y="' + (pad.t + 10) + '" font-size="10" fill="var(--now)">jetzt</text>';
+    }
+    // Hover-Elemente
+    svg += '<line class="hx" y1="' + pad.t + '" y2="' + (H - pad.b) + '" stroke="var(--axis)" opacity="0"/>';
+    svg += '<circle class="hc" r="4" fill="' + s.color + '" stroke="var(--card)" stroke-width="2" opacity="0"/>';
+    svg += '<rect x="' + pad.l + '" y="' + pad.t + '" width="' + (W - pad.l - pad.r) + '" height="' + (H - pad.t - pad.b) + '" fill="transparent" class="hit"/>';
+    svg += '</svg>';
+    var tip = box.querySelector(".tip");
+    box.innerHTML = svg;
+    box.appendChild(tip);
+
+    // Tooltip
+    var el = box.querySelector("svg"), hx = el.querySelector(".hx"), hc = el.querySelector(".hc"), hit = el.querySelector(".hit");
+    var series = pts.map(function (p) { return { t: p[0], v: p[1], kind: "gemessen" }; });
+    if (fc) for (var q = 0; q < fT.length; q++) if (fT[q] > (pts.length ? pts[pts.length - 1][0] : 0) && fc.median[q] != null)
+      series.push({ t: fT[q], v: fc.median[q], kind: "Vorhersage", lo: fc.p25 && fc.p25[q], hi: fc.p75 && fc.p75[q] });
+    function move(ev) {
+      var r = el.getBoundingClientRect();
+      var px = (ev.touches ? ev.touches[0].clientX : ev.clientX) - r.left;
+      var t = start + (px * W / r.width - pad.l) / (W - pad.l - pad.r) * (end - start);
+      var best = null, bd = Infinity;
+      series.forEach(function (p) { var d = Math.abs(p.t - t); if (d < bd) { bd = d; best = p; } });
+      if (!best) return;
+      var x = X(best.t), y = Y(best.v);
+      hx.setAttribute("x1", x); hx.setAttribute("x2", x); hx.setAttribute("opacity", ".6");
+      hc.setAttribute("cx", x); hc.setAttribute("cy", y); hc.setAttribute("opacity", "1");
+      var extra = best.kind === "Vorhersage" && best.lo != null ? " (" + fmtQ(best.lo) + "–" + fmtQ(best.hi) + ")" : "";
+      tip.textContent = fmtTime.format(new Date(best.t)) + " · " + fmtQ(best.v) + " m³/s" + extra + (best.kind === "Vorhersage" ? " · Vorhersage" : "");
+      tip.style.left = (x / W * r.width) + "px";
+      tip.style.top = (y / H * r.height) + "px";
+      tip.style.opacity = "1";
+    }
+    function leave() { hx.setAttribute("opacity", "0"); hc.setAttribute("opacity", "0"); tip.style.opacity = "0"; }
+    hit.addEventListener("mousemove", move);
+    hit.addEventListener("touchmove", move, { passive: true });
+    hit.addEventListener("mouseleave", leave);
+    hit.addEventListener("touchend", leave);
+  }
+
+  var resizeTimer;
+  window.addEventListener("resize", function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+  load();
+  setInterval(load, REFRESH_MS);
+})();
+</script>
+</body>
+</html>
