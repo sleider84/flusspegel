@@ -49,6 +49,8 @@
   .note { font-size: .78rem; color: var(--muted); margin: 6px 0 4px; }
   .note a, footer a { color: inherit; }
   footer { margin-top: 18px; font-size: .78rem; color: var(--muted); }
+  .lvl { display: inline-block; min-width: 1.5em; text-align: center; border-radius: 6px; padding: 0 5px; color: #fff; }
+  .lvl1 { background: #3a9d5d; } .lvl2 { background: #e8c21a; color: #1d2733; } .lvl3 { background: #ef8a1f; } .lvl4 { background: #d6312b; } .lvl5 { background: #8b1a1a; }
   .err { background: #fde8e8; color: #8a1c1c; padding: 12px 14px; border-radius: 10px; }
   body.embed .wrap { padding: 8px; }
   body.embed header h1, body.embed header .sub { display: none; }
@@ -121,17 +123,53 @@
   function load() {
     fetch(DATA_URL + "?v=" + Date.now(), { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-      .then(function (j) { data = j; render(); })
+      .then(function (j) { var first = !data; data = j; render(); if (first) loadLive(); })
       .catch(function (e) {
         if (!data) document.getElementById("cards").innerHTML = '<div class="err">Die Daten konnten nicht geladen werden (' + esc(e.message) + ').</div>';
       });
+  }
+
+  // --- Live-Werte direkt vom Bund (LINDAS, alle 10 Min. neu beim BAFU) --------
+  var LIVE_URL = "https://ld.admin.ch/query";
+  var LIVE_MS = 2 * 60 * 1000;
+  var live = {}, liveChecked = null;
+  function loadLive() {
+    if (!data) return;
+    var ids = data.stations.map(function (s) { return String(s.id).replace(/\D/g, ""); }).filter(Boolean);
+    if (!ids.length) return;
+    var q = "PREFIX h: <https://environment.ld.admin.ch/foen/hydro/dimension/>\n" +
+      "SELECT ?id ?time ?q ?level ?danger WHERE {\n VALUES ?id { " + ids.map(function (i) { return '"' + i + '"'; }).join(" ") + " }\n" +
+      " BIND(IRI(CONCAT(\"https://environment.ld.admin.ch/foen/hydro/river/observation/\", ?id)) AS ?obs)\n" +
+      " ?obs h:measurementTime ?time ; h:discharge ?q .\n" +
+      " OPTIONAL { ?obs h:waterLevel ?level } OPTIONAL { ?obs h:dangerLevel ?danger }\n}";
+    fetch(LIVE_URL, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/sparql-results+json" }, body: "query=" + encodeURIComponent(q) })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (j) {
+        j.results.bindings.forEach(function (b) {
+          live[b.id.value] = { t: new Date(b.time.value).getTime(), q: Number(b.q.value),
+                               danger: b.danger ? Number(b.danger.value) : null };
+        });
+        liveChecked = Date.now();
+        render();
+      })
+      .catch(function () { /* Live-Werte sind ein Zusatz; ohne sie gilt die Datei */ });
+  }
+  // Verlauf aus der Datei plus neuester Live-Wert
+  function historyOf(s) {
+    var t = ts(s.history.t), q = s.history.q.slice();
+    var l = live[String(s.id)];
+    if (l && !isNaN(l.q) && l.t > t[t.length - 1]) { t.push(l.t); q.push(l.q); }
+    return { t: t, q: q };
   }
 
   function render() {
     if (!data) return;
     document.getElementById("title").textContent = data.title || "Flusspegel";
     document.title = data.title || "Flusspegel";
-    document.getElementById("updated").textContent = "Stand: " + fmtFull.format(new Date(data.updated)) + " Uhr";
+    var newest = 0;
+    data.stations.forEach(function (s) { var h = historyOf(s); newest = Math.max(newest, h.t[h.t.length - 1]); });
+    document.getElementById("updated").textContent = "Letzte Messung: " + fmtFull.format(new Date(newest)) + " Uhr" +
+      (liveChecked ? " · Live-Werte, geprüft um " + fmtHour.format(new Date(liveChecked)) + " Uhr" : "");
     var host = document.getElementById("cards");
     host.innerHTML = "";
     data.stations
@@ -142,8 +180,10 @@
   // --- Karte pro Station -----------------------------------------------------
   function card(s) {
     var now = Date.now();
-    var hT = ts(s.history.t), hQ = s.history.q;
+    var H_ = historyOf(s), hT = H_.t, hQ = H_.q;
     var last = hQ[hQ.length - 1], lastT = hT[hT.length - 1];
+    var lv = live[String(s.id)];
+    var danger = lv && lv.danger ? lv.danger : null;
     // Wert vor 24 h
     var ref = null;
     for (var i = hT.length - 1; i >= 0; i--) { if (hT[i] <= lastT - 24 * 3600e3) { ref = hQ[i]; break; } }
@@ -174,7 +214,8 @@
         '<div class="now-val"><div><span class="big">' + fmtQ(last) + '</span><span class="unit">m³/s</span></div>' +
         '<div class="trend">' + esc(trend) + '</div></div></div>' +
       '<div class="stats"><span>24 h: <b>' + fmtQ(min24) + '–' + fmtQ(max24) + ' m³/s</b></span>' +
-        '<span>Messung: <b>' + esc(fmtHour.format(new Date(lastT))) + '</b></span>' + peakTxt + '</div>' +
+        '<span>Messung: <b>' + esc(fmtHour.format(new Date(lastT))) + '</b></span>' +
+        (danger ? '<span>Gefahrenstufe: <b class="lvl lvl' + danger + '">' + danger + '</b></span>' : '') + peakTxt + '</div>' +
       '<div class="chart"><div class="tip"></div></div>' +
       '<div class="legend"><span><i class="sw" style="border-color:' + esc(s.color) + '"></i>Gemessen</span>' +
         (fc ? '<span><i class="sw dash" style="border-color:' + esc(s.color) + '"></i>Vorhersage (Median)</span>' +
@@ -192,7 +233,7 @@
     var W = box.clientWidth || 360, H = box.clientHeight || 230;
     var pad = { l: 38, r: 10, t: 10, b: 26 };
     var now = Date.now();
-    var hT = ts(s.history.t), hQ = s.history.q;
+    var H_ = historyOf(s), hT = H_.t, hQ = H_.q;
     var start = hT[hT.length - 1] - hours * 3600e3;
     var fc = s.forecast, end = hT[hT.length - 1];
     var fT = fc ? ts(fc.t) : [];
@@ -323,6 +364,7 @@
   window.addEventListener("resize", function () { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
   load();
   setInterval(load, REFRESH_MS);
+  setInterval(loadLive, LIVE_MS);
 })();
 </script>
 </body>

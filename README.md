@@ -12,7 +12,7 @@ Eine kleine, frei verfügbare Webseite, die den **Abfluss (Wassermenge in m³/s)
 
 \* Für diese Stationen veröffentlicht das BAFU keine Abflussvorhersage.
 
-Es braucht **keinen Server und keine Datenbank**: GitHub holt alle 30 Minuten die neuen Werte, und GitHub Pages stellt die Seite kostenlos ins Internet. Die Seite hat keine externen Abhängigkeiten (kein Tracking, keine fremden Skripte).
+Es braucht **keinen Server und keine Datenbank**: GitHub holt alle 30 Minuten Verlauf und Vorhersage, und GitHub Pages stellt die Seite kostenlos ins Internet. Den **aktuellen Wert** (inkl. Hochwasser-Gefahrenstufe) holt die Seite zusätzlich alle 2 Minuten direkt beim Linked-Data-Dienst des Bundes (LINDAS, ld.admin.ch). Das BAFU misst alle 10 Minuten. Die Seite hat keine externen Abhängigkeiten (kein Tracking, keine fremden Skripte).
 
 ---
 
