@@ -116,6 +116,15 @@ def station_title(plot_json, fallback):
         return fallback
 
 
+def is_unchanged(out):
+    """True, wenn die bestehende Datei bis auf den Zeitstempel gleich ist."""
+    try:
+        old = json.loads(OUT.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(old, dict) and {**old, "updated": None} == {**out, "updated": None}
+
+
 def main():
     config = json.loads(CONFIG.read_text(encoding="utf-8"))
     stations = []
@@ -156,6 +165,11 @@ def main():
         "source": "Bundesamt für Umwelt BAFU, hydrodaten.admin.ch",
         "stations": stations,
     }
+    # Ohne neue Daten nicht speichern: jeder Commit baut die Webseite neu,
+    # und GitHub Pages erlaubt nur etwa 10 Builds pro Stunde.
+    if is_unchanged(out):
+        print("Keine neuen Daten - Datei bleibt unveraendert.")
+        return 0
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"Gespeichert: {OUT} ({OUT.stat().st_size // 1024} KB)")

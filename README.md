@@ -12,7 +12,7 @@ Eine kleine, frei verfügbare Webseite, die den **Abfluss (Wassermenge in m³/s)
 
 \* Für diese Stationen veröffentlicht das BAFU keine Abflussvorhersage.
 
-Es braucht **keinen Server und keine Datenbank**: GitHub holt alle 10 Minuten Verlauf und Vorhersage, und GitHub Pages stellt die Seite kostenlos ins Internet. Den **aktuellen Wert** (inkl. Hochwasser-Gefahrenstufe) holt die Seite zusätzlich alle 2 Minuten direkt beim Linked-Data-Dienst des Bundes (LINDAS, ld.admin.ch). Das BAFU misst alle 10 Minuten. Die Seite hat keine externen Abhängigkeiten (kein Tracking, keine fremden Skripte).
+Es braucht **keinen Server und keine Datenbank**: GitHub holt alle 5 Minuten Verlauf und Vorhersage, und GitHub Pages stellt die Seite kostenlos ins Internet. Den **aktuellen Wert** (inkl. Hochwasser-Gefahrenstufe) holt die Seite zusätzlich alle 2 Minuten direkt beim Linked-Data-Dienst des Bundes (LINDAS, ld.admin.ch). Das BAFU misst alle 10 Minuten. Die Seite hat keine externen Abhängigkeiten (kein Tracking, keine fremden Skripte).
 
 ---
 
@@ -88,7 +88,7 @@ Statt GitHub geht auch jeder Webspace mit Python 3 (ohne Zusatzpakete):
 python3 scripts/fetch_data.py   # schreibt data/stations.json
 ```
 
-Diesen Befehl per Cronjob alle 10 Minuten ausführen und den Ordner per Webserver ausliefern. Zum lokalen Ansehen: `python3 -m http.server` im Ordner starten und <http://localhost:8000> öffnen.
+Diesen Befehl per Cronjob alle 5 Minuten ausführen und den Ordner per Webserver ausliefern. Zum lokalen Ansehen: `python3 -m http.server` im Ordner starten und <http://localhost:8000> öffnen.
 
 ---
 
@@ -97,7 +97,7 @@ Diesen Befehl per Cronjob alle 10 Minuten ausführen und den Ordner per Webserve
 - **Quelle:** Bundesamt für Umwelt BAFU, [hydrodaten.admin.ch](https://www.hydrodaten.admin.ch). Die Quelle ist auf der Seite immer angegeben.
 - Messwerte sind **ungeprüfte Rohdaten**, Vorhersagen sind **direkte Modellausgaben ohne Gewähr**. Bei Hochwasser gelten die Angaben im [Naturgefahrenbulletin](https://www.naturgefahren.ch).
 - Das Skript liest dieselben Diagrammdaten, die auch das BAFU-Portal anzeigt. Das ist **keine offizielle Schnittstelle**: Ändert das BAFU sein Portal, muss das Skript eventuell angepasst werden. Für einen offiziellen Datenbezug bietet das BAFU den Dienst LINDAS an (Anfragen: abfragezentrale@bafu.admin.ch).
-- Die Abfrage erfolgt nur alle 10 Minuten (6 kleine Dateien) und belastet das Portal kaum.
+- Die Abfrage erfolgt nur alle 5 Minuten (6 kleine Dateien) und belastet das Portal kaum.
 - Hinweis zu GitHub: Geplante Abläufe in öffentlichen Repositories werden nach 60 Tagen ohne Aktivität pausiert. GitHub schickt dann eine E-Mail; mit einem Klick auf *„Enable workflow“* läuft es weiter.
 
 Lizenz: MIT (Code). Die Daten gehören dem BAFU.
