@@ -2,8 +2,8 @@ name: Daten aktualisieren
 
 on:
   schedule:
-    # alle 30 Minuten (GitHub startet geplante Läufe teils mit Verzögerung)
-    - cron: "7,37 * * * *"
+    # alle 10 Minuten (GitHub startet geplante Läufe teils mit Verzögerung)
+    - cron: "7,17,27,37,47,57 * * * *"
   workflow_dispatch: {}
   push:
     branches: [main]
